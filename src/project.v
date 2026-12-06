@@ -24,21 +24,23 @@ module tt_um_bens_ripplecounter (
   // List all unused inputs to prevent warnings
   //wire _unused = &{ena, clk, rst_n, 1'b0};
 
-    reg [3:0] count;
+    reg [5:0] segments;
 
     always @(posedge clk) begin
-        // 0 means reset so flip it
         if (!rst_n)
-            count <= 4'd0;
-        else if (ui_in[0])
-            count <= count + 4'd1;
+            segments <= 6'b000001;
+        else
+            segments <= {segments[4:0], segments[5]};
     end
 
+    assign uo_out  = {2'b00, segments};
+    assign uio_out = 8'd0;
+    assign uio_oe  = 8'd0;
+
     // assign is continuous
-    assign uo_out[3:0] = count;
+    assign uo_out  = {2'b00, segments};
 
     // unused outputs
-    assign uo_out[7:4] = 0;
     assign uio_out = 0;
     assign uio_oe = 0;
     // unused inputs

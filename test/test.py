@@ -10,8 +10,8 @@ from cocotb.triggers import ClockCycles, FallingEdge, ReadOnly
 async def test_project(dut):
     dut._log.info("Start")
 
-    # Set the clock period to 10 us (100 kHz)
-    clock = Clock(dut.clk, 10, unit="us")
+    # 400 ms period = 2.5 Hz. The RTL advances once per rising edge.
+    clock = Clock(dut.clk, 400, unit="ms")
 
     # Reset
     dut._log.info("Reset")
@@ -22,47 +22,41 @@ async def test_project(dut):
     dut.rst_n.value = 0
 
     cocotb.start_soon(clock.start())
-
-    await ClockCycles(dut.clk, 10)
+    await ClockCycles(dut.clk, 2)
     await ReadOnly()
-    assert int(dut.uo_out.value) == 0, "Reset failed"
+    assert int(dut.uo_out.value) == 0b00000001, "Reset must select pin 0"
 
-    # Release reset and enable counting away from the rising edge.
     await FallingEdge(dut.clk)
     dut.rst_n.value = 1
-    dut.ui_in.value = 1
 
     dut._log.info("Test project behavior")
 
-    # Check increments, including wraparound from 15 to 0.
-    for i in range(1, 19):
+    # Exercise more than three full rotations, including pin 5 -> pin 0.
+    for cycle in range(1, 21):
         await ClockCycles(dut.clk, 1)
         await ReadOnly()
 
-        expected = i % 16
+        expected = 1 << (cycle % 6)
         actual = int(dut.uo_out.value)
         assert actual == expected, (
-            f"Cycle {i}: expected {expected}, got {actual}"
+            f"Cycle {cycle}: expected {expected:08b}, got {actual:08b}"
         )
+        assert int(dut.uio_out.value) == 0, "Unused outputs must stay low"
+        assert int(dut.uio_oe.value) == 0, "Bidirectional pins must stay inputs"
 
-    # Disable counting. After 18 increments, count should hold at 2.
-    dut._log.info("Test hold")
+    # Verify reset restarts the sequence from a different segment.
+    dut._log.info("Test reset during sequence")
     await FallingEdge(dut.clk)
-    dut.ui_in.value = 0
-
-    for _ in range(3):
-        await ClockCycles(dut.clk, 1)
-        await ReadOnly()
-        assert int(dut.uo_out.value) == 2, "Count changed while disabled"
-
-    # Reset must override enable.
-    dut._log.info("Test reset while enabled")
-    await FallingEdge(dut.clk)
-    dut.ui_in.value = 1
     dut.rst_n.value = 0
-
     await ClockCycles(dut.clk, 1)
     await ReadOnly()
-    assert int(dut.uo_out.value) == 0, "Reset did not override enable"
+    assert int(dut.uo_out.value) == 0b00000001
 
-    dut._log.info("All counter tests passed")
+    # Verify the sequence resumes after reset.
+    await FallingEdge(dut.clk)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, 1)
+    await ReadOnly()
+    assert int(dut.uo_out.value) == 0b00000010
+
+    dut._log.info("All segment sequence tests passed")
