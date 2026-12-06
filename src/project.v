@@ -17,11 +17,31 @@ module tt_um_bens_ripplecounter (
 );
 
   // All output pins must be assigned. If not used, assign to 0.
-  assign uo_out  = ui_in + uio_in;  // Example: ou_out is the sum of ui_in and uio_in
-  assign uio_out = 0;
-  assign uio_oe  = 0;
+  //assign uo_out  = ui_in + uio_in;  // Example: ou_out is the sum of ui_in and uio_in
+  //assign uio_out = 0;
+  //assign uio_oe  = 0;
 
   // List all unused inputs to prevent warnings
-  wire _unused = &{ena, clk, rst_n, 1'b0};
+  //wire _unused = &{ena, clk, rst_n, 1'b0};
+
+    reg [3:0] count;
+
+    always @(posedge clk) begin
+        // 0 means reset so flip it
+        if (!rst_n)
+            count <= 4'd0;
+        else if (ui_in[0])
+            count <= count + 4'd1;
+    end
+
+    // assign is continuous
+    assign uo_out[3:0] = count;
+
+    // unused outputs
+    assign uo_out[7:4] = 0;
+    assign uio_out = 0;
+    assign uio_oe = 0;
+    // unused inputs
+    wire _unused = &{ui_in[7:1], uio_in, ena, clk};
 
 endmodule
